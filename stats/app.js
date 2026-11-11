@@ -29,7 +29,7 @@ const CODE_LENGTH = 6;
 
 const STEP_ORDER = [
   'welcome', 'welcomeCards', 'learning', 'native', 'library', 'level', 'test1', 'test2', 'test3',
-  'levelResult', 'firstWord', 'reveal', 'packs', 'reminders', 'push', 'account', 'signIn',
+  'levelResult', 'firstWord', 'reveal', 'packs', 'practice', 'stages', 'reminders', 'push', 'account', 'signIn',
 ];
 const STEP_NAME = {
   welcome: 'Приветствие',
@@ -45,6 +45,8 @@ const STEP_NAME = {
   firstWord: 'Первое слово',
   reveal: 'Карточка слова',
   packs: 'Стартовые колоды',
+  practice: 'Первая практика',
+  stages: 'Пять этапов',
   reminders: 'Расписание',
   push: 'Разрешение на уведомления',
   account: 'Создание аккаунта',
@@ -340,6 +342,12 @@ const state = {
   refreshing: false,
   error: null,
   loadedAt: null,
+  /**
+   * The door's own count of the window (`analytics_intake`, migration 044): each day's
+   * offered / landed / refused-by-the-ceiling events. Null when it could not be read (a
+   * database before 044) — the page then draws as it always did.
+   */
+  intake: null,
 };
 let loadSeq = 0;
 let demoData = null;
@@ -432,6 +440,7 @@ async function signOut() {
   // the phone's included.
   await client.auth.signOut({ scope: 'local' });
   state.report = null;
+  state.intake = null;
   state.phase = 'signin';
   state.message = null;
   render();
@@ -447,6 +456,18 @@ function windowFor(days) {
 async function fetchReport(days) {
   const { from, to } = windowFor(days);
   return client.rpc('analytics_report', { p_from: from, p_to: to, p_dev: false });
+}
+
+// What the door saw, day by day — read beside the report and never in its way: any failure
+// (044 not applied yet, a blip) is "nothing to say", not an error on the page.
+async function fetchIntake(days) {
+  const { from, to } = windowFor(days);
+  try {
+    const { data, error } = await client.rpc('analytics_intake', { p_from: from, p_to: to });
+    return error ? null : data;
+  } catch {
+    return null;
+  }
 }
 
 async function demoReport(days) {
@@ -473,8 +494,12 @@ async function load() {
   render();
 
   let result;
+  let intake = null;
   try {
-    result = DEMO ? await demoReport(days) : await fetchReport(days);
+    [result, intake] = await Promise.all([
+      DEMO ? demoReport(days) : fetchReport(days),
+      DEMO ? null : fetchIntake(days),
+    ]);
   } catch (error) {
     result = { data: null, error: { message: String(error?.message ?? error) } };
   }
@@ -484,6 +509,7 @@ async function load() {
   const { data, error } = result;
   if (!error) {
     state.report = normalizeReport(data);
+    state.intake = intake;
     state.reportPeriod = days;
     state.loadedAt = new Date();
     state.error = null;
@@ -719,10 +745,36 @@ function reportView() {
           h('button', { type: 'button', class: 'link', onclick: () => load() }, 'Ещё раз'),
         )
       : null,
+    state.report ? intakeBanner(state.intake) : null,
     state.report
       ? h('div', { class: `stack${state.refreshing ? ' stale' : ''}`, 'aria-busy': String(state.refreshing) }, reportBody(state.report))
       : skeleton(),
   );
+}
+
+/**
+ * A day the statistics are short on — said, so a cut day does not read as a quiet one
+ * (migration 044). Two kinds: the day's ceiling was reached and later events were refused,
+ * or far more malformed events arrived than real ones (the app never sends one — someone
+ * else is writing to the door). Repeats of a batch the phone sent twice are normal and are
+ * not counted against a day.
+ */
+function intakeBanner(intake) {
+  const days = intake?.days ?? [];
+  const lines = [];
+  for (const d of days) {
+    if (d.capped > 0) {
+      lines.push(
+        `${dayLabel(d.day)}: дневной потолок ${fmt(intake.ceiling)} событий достигнут — ещё ${fmt(d.capped)} не записано, цифры за этот день неполные.`,
+      );
+    }
+    const skipped = d.offered - d.accepted - d.capped;
+    if (skipped > Math.max(100, d.accepted)) {
+      lines.push(`${dayLabel(d.day)}: отброшено ${fmt(skipped)} событий неверного вида — это не приложение, кто-то пишет в статистику напрямую.`);
+    }
+  }
+  if (lines.length === 0) return null;
+  return h('div', { class: 'banner', role: 'note' }, ...lines.map((line) => h('div', null, line)));
 }
 
 function skeleton() {

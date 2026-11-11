@@ -18,6 +18,10 @@ what is recorded — in `docs/ANALYTICS.md`.
 - **One read:** `analytics_report(p_from, p_to, p_dev)` — migration 033 in the app's
   repository. The sums are made in the database; the page only draws them. A window is
   1 to 400 UTC days; the page offers today, 7, 30 and 90.
+- **And one beside it:** `analytics_intake(p_from, p_to)` — migration 044 — each day's
+  events offered, landed and refused by the daily ceiling. The page names a day the ceiling
+  cut short, and a day of far more malformed events than real ones, in a banner above the
+  report; a database without 044 answers nothing and the page draws as before.
 - **The lock is in the database, not here.** The page holds only the publishable key the
   app itself ships. The function answers an account whose CONFIRMED email is on
   `public.analytics_readers` (the owner's two addresses), and refuses everyone else
