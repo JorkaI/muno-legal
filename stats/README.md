@@ -30,15 +30,19 @@ what is recorded — in `docs/ANALYTICS.md`.
 - **What it shows:** the headline numbers, visits and the onboarding by day (two line
   charts, each with a table view), the onboarding step by step (reached, left, skipped,
   time), signing in and the reminder question, visits, practice, adding words and
-  translation times, the library, limits and the paywall's doors, and failures.
+  translation times, the library, limits and the paywall's doors, and failures. **Two cards
+  more once the database has the app's migration 056** (the word sets, «Наборы», and the web
+  quiz's plan picked up after a sign-in): each is drawn only when the report carries its key,
+  so production shows neither until 056 is applied there with the sets' release.
 - **The states:** sign-in → code → the report; «Статистики в проде пока нет» when the
   database has no `analytics_report` (`PGRST202` — a project without migration 033);
   «Нет доступа» (`42501`); a failure with a retry; and a period with no events, which says
   the events come from the app's 1.2.0 on and offers the example — what production shows
   between 2026-10-15 (031 and 033 applied there) and the first people on 1.2.0. A refetch
   keeps the last report on screen, dimmed.
-- **`?demo`** draws the page from `demo.json`: a made-up month (36 311 events, every event
-  kind) summed by the real function and shifted to end today. A yellow banner says so.
+- **`?demo`** draws the page from `demo.json`: a made-up month (44 918 events, every event
+  kind, the sets and the quiz included — 2026-12-09) summed by the real function and shifted to
+  end today. A yellow banner says so.
 
 ## Files
 
@@ -58,7 +62,8 @@ what is recorded — in `docs/ANALYTICS.md`.
   itself — visible, never broken.
 - **A new key in the report**: add it to the function first (a migration in the app's
   repository), then to `EMPTY_REPORT` in `app.js`, which is what keeps an older function or
-  an older `demo.json` from breaking the page. Never rename a key.
+  an older `demo.json` from breaking the page — or, for a whole section production does not
+  have yet, draw its card only when the key is there (`setsCard`, `quizCard`). Never rename a key.
 - **The example**: `npx tsx scripts/analytics-demo.ts` in `cards-learning` (TEST project,
   Docker) rewrites `demo.json` here.
 - **Looking at it locally**: any static server over this folder. Pointing it at the TEST

@@ -30,6 +30,7 @@ const CODE_LENGTH = 6;
 const STEP_ORDER = [
   'welcome', 'welcomeCards', 'learning', 'native', 'library', 'level', 'test1', 'test2', 'test3',
   'levelResult', 'firstWord', 'reveal', 'packs', 'practice', 'stages', 'reminders', 'push', 'account', 'signIn',
+  'plan', 'noPlan',
 ];
 const STEP_NAME = {
   welcome: 'Приветствие',
@@ -51,6 +52,8 @@ const STEP_NAME = {
   push: 'Разрешение на уведомления',
   account: 'Создание аккаунта',
   signIn: 'Вход в существующий аккаунт',
+  plan: 'План из квиза',
+  noPlan: 'Почта без плана',
 };
 const METHOD_NAME = { email: 'Почта', apple: 'Apple', google: 'Google' };
 const PUSH_NAME = {
@@ -62,7 +65,38 @@ const PUSH_NAME = {
 };
 const TAB_NAME = { home: 'Главная', library: 'Библиотека', stats: 'Статистика' };
 const PLATFORM_NAME = { ios: 'iOS', android: 'Android' };
-const SOURCE_NAME = { extra: 'Learn extra', deck: 'из колоды', home: 'с главной' };
+const SOURCE_NAME = { extra: 'Learn extra', deck: 'из колоды', home: 'с главной', set: '«Учить набор»' };
+const REMOVE_NAME = { own: 'своё слово', ready: 'из готовой колоды', set: 'из набора (стало «знаю»)' };
+const BAND_NAME = { beginner: 'начальный', intermediate: 'средний', advanced: 'продвинутый' };
+const SET_DOOR_NAME = { home: 'с Главной', list: 'из списка наборов', library: 'из библиотеки', practice: '«Дальше» после практики' };
+const SET_ADD_NAME = { added: 'добавили', already: 'уже был', needsUnlimited: 'нужен Unlimited', failed: 'ошибка' };
+const SET_ACTION_NAME = {
+  pause: 'пауза',
+  resume: 'продолжили',
+  mark: 'отметили «знаю»',
+  unmark: 'вернули',
+  remove: 'убрали с Главной',
+  undo: 'вернули «Отменить»',
+};
+const SET_FROM_NAME = {
+  menu: 'из меню',
+  banner: 'с баннера',
+  undo: 'через «Отменить»',
+  situation: 'на странице ситуации',
+  practice: 'через «Убрать» в практике',
+  list: 'из списка «знаю»',
+};
+const QUIZ_NAME = {
+  signIn: 'через «Войти»',
+  account: 'в конце онбординга',
+  plan: 'план открыт',
+  merged: 'план дописан к ответам',
+  none: 'плана нет',
+  noPlan: 'новая почта без плана',
+  existing: 'у аккаунта уже были колоды',
+  other: 'план на другой язык',
+  failed: 'не прочитали',
+};
 const END_NAME = {
   left: 'ушли посреди',
   goalMet: 'цель дня выполнена',
@@ -122,6 +156,9 @@ const TRIGGER_NAME = {
   settings: 'настройки',
   first: 'сам — после регистрации',
   weekly: 'сам — раз в неделю',
+  set_page: 'страница набора',
+  set_unlock: 'набор ждёт Unlimited',
+  set_offer: 'набор из квиза на Главной',
 };
 const FSRS_NAME = { moved: 'переехали', failed: 'ошибка — повторится сам' };
 const WRITE_NAME = {
@@ -142,6 +179,12 @@ const WRITE_NAME = {
   level: 'уровень',
   goal_cap: 'потолок дня',
   avatar: 'аватар',
+  set_add: 'добавление набора',
+  discard_account: 'удаление пустого аккаунта',
+  set_delivery: 'колода набора',
+  set_pause: 'пауза набора',
+  set_known: '«знаю» в наборе',
+  set_offer: 'набор из квиза на Главной',
 };
 const LOAD_NAME = {
   decks: 'колоды',
@@ -151,6 +194,8 @@ const LOAD_NAME = {
   pack: 'колода из библиотеки',
   stats: 'статистика',
   languages: 'языки',
+  sets: 'наборы',
+  situation: 'ситуация набора',
 };
 
 // ─── Small helpers ────────────────────────────────────────────────────────────
@@ -227,6 +272,10 @@ const rangeLabel = (from, to) => (from === to ? dayLabel(from) : `${dayLabel(fro
 /** A code's Russian name, or the code itself when it has none yet. */
 const name = (names, code) => (code == null ? '—' : (names[code] ?? code));
 const fromCounts = (list, names = {}) => list.map(({ value, n }) => ({ label: name(names, value), n }));
+/** "en-travel · начальный" — a set's level. */
+const setLevels = (list) => list.map((row) => ({ label: `${row.set ?? '—'} · ${name(BAND_NAME, row.band)}`, n: row.n }));
+/** "пауза из меню" — an action and where it was asked from. */
+const actions = (list) => list.map((a) => ({ label: `${name(SET_ACTION_NAME, a.action)} ${name(SET_FROM_NAME, a.from)}`, n: a.n }));
 const sum = (list, pick) => list.reduce((total, item) => total + pick(item), 0);
 
 function readPeriod() {
@@ -829,7 +878,9 @@ function reportBody(r) {
     );
   }
   parts.push(onboardingCard(r));
-  parts.push(h('div', { class: 'cols' }, signInCard(r), visitsCard(r), practiceCard(r), wordsCard(r), libraryCard(r), paywallCard(r), healthCard(r)));
+  parts.push(
+    h('div', { class: 'cols' }, signInCard(r), visitsCard(r), practiceCard(r), wordsCard(r), libraryCard(r), setsCard(r), quizCard(r), paywallCard(r), healthCard(r)),
+  );
   return parts;
 }
 
@@ -1027,6 +1078,8 @@ function practiceCard(r) {
     barList(fromCounts(p.sources, SOURCE_NAME)),
     h('h3', null, 'Чем закончилось'),
     barList(fromCounts(p.endings, END_NAME)),
+    // 056: absent from a database before it.
+    Array.isArray(p.removes) ? [h('h3', null, '«Убрать» на карточке'), p.removes.length ? barList(fromCounts(p.removes, REMOVE_NAME)) : none('ни разу')] : null,
   );
 }
 
@@ -1069,6 +1122,55 @@ function libraryCard(r) {
     h('h3', null, '«Добавить в мои колоды»'),
     barList(fromCounts(l.adds, PACK_NAME)),
     l.themes.length ? [h('h3', null, 'Темы, которые открывают чаще'), barList(fromCounts(l.themes), { limit: 8 })] : null,
+    l.page_adds
+      ? h('p', null, `Со страницы колоды, выбрав слова, добавляли ${times(l.page_adds)}: обычно ${fmt(l.picked_p50)} из ${fmt(l.offered_p50)} предложенных.`)
+      : null,
+  );
+}
+
+/** The word sets (migration 056 in the app's repository). Not drawn by a database before it. */
+function setsCard(r) {
+  const x = r.sets;
+  if (!x) return null;
+  return card(
+    'Наборы',
+    null,
+    h('p', null, `Открыли страницу набора ${times(x.opens)}.`),
+    x.doors.length ? barList(fromCounts(x.doors, SET_DOOR_NAME)) : null,
+    x.opened.length ? [h('h3', null, 'Какие открывают'), barList(setLevels(x.opened), { limit: 5 })] : null,
+    h('h3', null, '«Добавить набор»'),
+    x.adds.length ? barList(fromCounts(x.adds, SET_ADD_NAME)) : none('не нажимали'),
+    x.added.length ? [h('h3', null, 'Какие добавили'), barList(setLevels(x.added), { limit: 5 })] : null,
+    x.held_p50 != null ? h('p', null, `Из слов уровня у человека уже было обычно ${Math.round(x.held_p50 * 10)}%.`) : null,
+    h('p', null, `Колод пришло само: ${fmt(x.arrived)}.`),
+    x.passed.length ? [h('h3', null, 'Пройдено уровней'), barList(setLevels(x.passed))] : null,
+    h('h3', null, 'Пауза'),
+    x.pauses.length ? barList(actions(x.pauses)) : none('не ставили'),
+    h('h3', null, '«Знаю»'),
+    x.known.length ? barList(actions(x.known)) : none('не отмечали'),
+    x.offer_removed.length ? [h('h3', null, 'Набор из квиза на Главной'), barList(fromCounts(x.offer_removed, SET_ACTION_NAME))] : null,
+  );
+}
+
+/** The web quiz's plan, looked for after a sign-in (migration 056). Not drawn by a database before it. */
+function quizCard(r) {
+  const q = r.quiz;
+  if (!q) return null;
+  const taken = sum(q.groups, (g) => g.n);
+  const pickups = q.pickups.map((p) => ({ label: `${name(QUIZ_NAME, p.door)}, ${name(QUIZ_NAME, p.result)}`, n: p.n }));
+  return card(
+    'План из квиза',
+    null,
+    h('h3', null, 'После входа план искали'),
+    pickups.length ? barList(pickups) : none('ни разу'),
+    h(
+      'p',
+      null,
+      taken
+        ? `Планов применено: ${fmt(taken)}. Цену на сайте видели ${fmt(q.price_seen)}, с набором — ${fmt(q.with_sets)}, с колодами — ${fmt(q.with_decks)}.`
+        : 'Ни один план не применён.',
+    ),
+    taken ? [h('h3', null, 'По группам объявлений'), barList(fromCounts(q.groups))] : null,
   );
 }
 
