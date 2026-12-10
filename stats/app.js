@@ -185,6 +185,7 @@ const WRITE_NAME = {
   set_pause: 'пауза набора',
   set_known: '«знаю» в наборе',
   set_offer: 'набор из квиза на Главной',
+  sign_out: 'выход из аккаунта (нет связи)',
 };
 const LOAD_NAME = {
   decks: 'колоды',
